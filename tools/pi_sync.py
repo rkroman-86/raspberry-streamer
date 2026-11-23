@@ -105,6 +105,7 @@ def main():
     sub.add_parser("status")
     lg = sub.add_parser("log")
     lg.add_argument("-n", type=int, default=80)
+    sub.add_parser("lastboot")           # ce qui a precede le dernier redemarrage (blocage)
     sub.add_parser("guard")              # journal conserve + chien de garde (pi/setup_guard.sh)
     sh = sub.add_parser("sh")
     sh.add_argument("command")
@@ -123,6 +124,13 @@ def main():
         ssh(a.host, "systemctl status espbridge --no-pager -l", check=False)
     elif a.action == "log":
         ssh(a.host, "sudo journalctl -u espbridge -n %d --no-pager -o short-iso" % a.n, check=False)
+    elif a.action == "lastboot":
+        ssh(a.host, "journalctl --list-boots --no-pager | tail -n 4; echo '==== sante'; "
+                    "journalctl -b -1 -u espbridge --no-pager -o short-iso | grep sante | tail -n 40; "
+                    "echo '==== avertissements'; journalctl -b -1 -p warning --no-pager -o short-iso | tail -n 30; "
+                    "echo '==== noyau'; journalctl -b -1 -k --no-pager -o short-iso | "
+                    "grep -i -E 'oom|killed|voltage|mmc|brcmf|hung|blocked' | tail -n 20; "
+                    "echo '==== fin du journal'; journalctl -b -1 --no-pager -o short-iso | tail -n 25", check=False)
     elif a.action == "guard":
         script = os.path.join(os.path.dirname(SRC_DIR), "setup_guard.sh")
         run(["scp"] + SSH_OPTS + [script, "%s:/tmp/setup_guard.sh" % a.host])
