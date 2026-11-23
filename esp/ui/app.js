@@ -512,13 +512,7 @@ function renderControls() {
   mh.classList.toggle('hidden', !hasQueue());
   const mi = modeInfo(curMode());
   if (mh.dataset.mode !== mi[0]) { mh.dataset.mode = mi[0]; mh.innerHTML = svg(mi[2]); mh.setAttribute('aria-label', mi[1]); }
-  const sb = $('#search-btn');
-  const want = S.src === 'dlna' ? 'folder' : 'search';
-  if (sb.dataset.icon !== want) {
-    sb.dataset.icon = want;
-    sb.innerHTML = svg(want);
-    sb.setAttribute('aria-label', want === 'folder' ? 'Browse DLNA' : 'Search');
-  }
+  $('#search-btn').classList.toggle('hidden', S.src === 'dlna');   // DLNA : dossiers dans la page
   const btn = $('#play-btn');
   btn.innerHTML = svg(active ? 'stop' : 'play');
   btn.setAttribute('aria-label', active ? 'Stop' : 'Play');
@@ -532,7 +526,7 @@ function renderVolIcon() {
   $('#vol-ico').innerHTML = svg(v <= 0 ? 'volOff' : v < 50 ? 'volDown' : 'volUp');
 }
 
-function renderAll() { renderNow(); renderBands(); renderControls(); renderSeek(); refreshOpenPages(); }
+function renderAll() { renderNow(); renderBands(); renderDlnaBand(); renderControls(); renderSeek(); refreshOpenPages(); }
 
 /* ---------------- position dans le morceau ---------------- */
 const posNow = () => {
@@ -1230,7 +1224,7 @@ async function dlResume() {
   } catch (e) {
     S.ps = 'stop'; renderControls();
     DL.error = /no previous/i.test(e.message) ? '' : 'Last playback is not available: ' + e.message;
-    openDlna();
+    if (!DL.servers && !DL.server) dlServers(false); else refreshOpenPages();
   }
   setTimeout(poll, 800);
 }
@@ -1245,26 +1239,49 @@ async function dlPlay(track) {
   setTimeout(poll, 800);
 }
 
-function openDlna() {
-  const modeBtn = h('button', 'mode-btn');
-  const p = openPage('DLNA', { actions: modeBtn, onClose: () => openPages.delete(render) });
+/**
+ * Navigateur DLNA (serveurs, dossiers, morceaux) monte dans `root`.
+ * Utilise dans la bande DLNA de l'ecran principal (et la page plein ecran si besoin).
+ * Recepteur DLNA (lecture envoyee par un autre appareil) : carte "Connected" + Disconnect.
+ */
+function dlnaView(root, modeBtn) {
   const crumbs = h('div', 'crumbs');
   const bar = h('div', 'dl-bar');
   const body = h('div', 'page-body');
-  p.page.appendChild(crumbs); p.page.appendChild(bar); p.page.appendChild(h('div', 'divider')); p.page.appendChild(body);
+  root.innerHTML = '';
+  root.appendChild(crumbs); root.appendChild(bar); root.appendChild(h('div', 'divider')); root.appendChild(body);
 
   function renderMode() {
+    if (!modeBtn) return;
     const m = modeInfo(curMode());
     if (modeBtn.dataset.mode === m[0]) return;
     modeBtn.dataset.mode = m[0];
     modeBtn.innerHTML = svg(m[2]) + `<span>${esc(m[1])}</span>`;
   }
-  modeBtn.onclick = e => { e.stopPropagation(); openModeMenu(modeBtn, curMode(), setMode); };
+  if (modeBtn) modeBtn.onclick = e => { e.stopPropagation(); openModeMenu(modeBtn, curMode(), setMode); };
 
   let sig = null;
   function render() {
     renderMode();
-    const playing = S.src === 'dlna' && S.st && S.st.file ? S.st.file : '';
+    const st = S.st || {};
+    // recepteur DLNA : un autre appareil joue sur le streamer
+    if (dlnaReceiving()) {
+      const nsig = 'recv|' + st.file + '|' + st.title + '|' + (DL.servers ? DL.servers.length : -1);
+      if (nsig === sig) return;
+      sig = nsig;
+      crumbs.innerHTML = ''; bar.innerHTML = '';
+      body.innerHTML = '';
+      const c = h('div', 'dl-conn');
+      c.appendChild(h('div', 'r2', 'Playing from'));
+      c.appendChild(h('div', 'r1', esc(dlnaSenderName(st.file))));
+      if (st.title) c.appendChild(h('div', 'r2', esc([st.artist, st.title].filter(Boolean).join(' — '))));
+      const b = h('button', 'tonal-btn', svg('stop') + 'Disconnect');
+      b.onclick = dlnaDisconnect;
+      c.appendChild(b);
+      body.appendChild(c);
+      return;
+    }
+    const playing = S.src === 'dlna' && st.file ? st.file : '';
     const nsig = [DL.loading, DL.error, DL.server && DL.server.udn, DL.path.map(x => x.id).join('/'), DL.items.length,
       DL.servers ? DL.servers.length : -1, DL.starting, playing].join('|');
     if (nsig === sig) return;
@@ -1333,15 +1350,64 @@ function openDlna() {
   body.addEventListener('scroll', () => {
     if (DL.server && !DL.loading && DL.items.length < DL.total && body.scrollTop + body.clientHeight > body.scrollHeight - 300) dlMore();
   }, { passive: true });
+  return render;
+}
 
-  render();
-  openPages.add(render);
-  if (DL.server) return;                        // deja dans un dossier (meme session)
+/** Lecture envoyee au streamer par un autre appareil (recepteur DLNA), pas par notre page. */
+function dlnaReceiving() {
+  const st = S.st || {};
+  return S.src === 'dlna' && st.source === 'dlna' && st.dlna_own === false && !!st.file &&
+    (st.state === 'play' || st.state === 'pause');
+}
+/** Nom de l'appareil qui envoie : serveur DLNA connu a la meme adresse, sinon l'adresse. */
+function dlnaSenderName(url) {
+  const m = /^https?:\/\/([^/:]+)/.exec(url || '');
+  const host = m ? m[1] : '';
+  const srv = (DL.servers || []).find(x => (x.icon || '').includes('//' + host + ':') || (x.icon || '').includes('//' + host + '/'));
+  return srv ? srv.name : (host || 'another device');
+}
+async function dlnaDisconnect() {
+  try { await api('stop'); } catch (e) { /* l'etat suivant dira */ }
+  S.ps = 'stop'; renderControls();
+  setTimeout(poll, 600);
+}
+
+/** Premier affichage : dossier de la derniere lecture, sinon choix des serveurs. */
+let dlStarted = false;
+function dlnaStart() {
+  if (dlStarted || DL.server) return;
+  dlStarted = true;
   DL.loading = true; refreshOpenPages();
   dl('state').then(d => {
     DL.mode = d.mode || DL.mode; DL.last = d.server || DL.last;
     if (!DL.server && !dlOpenLast(d.last)) { DL.loading = false; if (!DL.servers) dlServers(false); else refreshOpenPages(); }
   }).catch(() => { DL.loading = false; if (!DL.servers) dlServers(false); else refreshOpenPages(); });
+}
+
+/** Bande DLNA de l'ecran principal, a la place des 3 bandes de stations. */
+let dlBandRender = null;
+function renderDlnaBand() {
+  const on = S.src === 'dlna';
+  ['#b-recent', '#b-fav', '#b-local'].forEach(id => $(id).classList.toggle('hidden', on));
+  $('#b-dlna').classList.toggle('hidden', !on);
+  if (!on) return;
+  if (!dlBandRender) { dlBandRender = dlnaView($('#b-dlna'), null); openPages.add(dlBandRender); }
+  if (!DL.servers && dlnaReceiving()) dlServers(false);       // pour nommer l'appareil connecte
+  dlnaStart();
+  dlBandRender();
+}
+
+function openDlna() {
+  const modeBtn = h('button', 'mode-btn');
+  let render = null;
+  const p = openPage('DLNA', { actions: modeBtn, onClose: () => openPages.delete(render) });
+  const box = h('div', '');
+  box.style.cssText = 'display:flex;flex-direction:column;flex:1;min-height:0';
+  p.page.appendChild(box);
+  render = dlnaView(box, modeBtn);
+  render();
+  openPages.add(render);
+  dlnaStart();
 }
 /** Rouvre le dossier de la derniere lecture ; serveur ou dossier disparu : choix des serveurs. */
 function dlOpenLast(last) {
@@ -1368,7 +1434,7 @@ $('#geo-btn').innerHTML = svg('globe');
 $('#search-btn').innerHTML = svg('search');
 $('#fav-btn').onclick = () => openFavorites();
 $('#geo-btn').onclick = openGeo;
-$('#search-btn').onclick = () => (S.src === 'dlna' ? openDlna() : openSearch());
+$('#search-btn').onclick = openSearch;
 const seekBar = $('#seek-bar');
 seekBar.addEventListener('pointerdown', () => { S.seekDrag = true; });
 seekBar.addEventListener('input', () => { S.seekDrag = true; $('#seek-el').textContent = fmtDur(+seekBar.value) || '0:00'; });

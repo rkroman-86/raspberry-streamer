@@ -36,6 +36,12 @@ svg.i { width: 24px; height: 24px; fill: currentColor; display: block; flex: non
   display: flex; flex-direction: column; }
 #b-now { flex: 1.25; flex-direction: row; }
 .b-st { flex: 1; }
+#b-dlna { flex: 3; padding: 8px 0 0; }
+#b-dlna .crumbs, #b-dlna .dl-bar { padding-left: 8px; padding-right: 8px; }
+.dl-conn { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 10px; padding: 16px; text-align: center; }
+.dl-conn .r1 { font-size: 17px; font-weight: 500; }
+.dl-conn .r2 { color: var(--on-surface-var); }
 #b-ctl { flex: .5; flex-direction: row; align-items: center; gap: 12px; }
 .band-head { display: flex; align-items: center; min-height: 20px; }
 .band-title { flex: 1; font-size: 14px; font-weight: 500; color: var(--primary); padding: 0 0 4px 4px;

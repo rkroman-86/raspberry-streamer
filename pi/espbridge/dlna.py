@@ -421,6 +421,12 @@ def duration_for(url):
     return _dur.get(url, 0)
 
 
+def is_own(url):
+    """Morceau lance par notre page DLNA (sinon : lecture envoyee par un autre appareil)."""
+    last = _state["last"]
+    return bool(url) and (url in _ids or (last is not None and url == last.get("url")))
+
+
 def note_playing(url, elapsed):
     """Appele a chaque STATUS DLNA : retient le morceau et la position pour la reprise."""
     last = _state["last"]
