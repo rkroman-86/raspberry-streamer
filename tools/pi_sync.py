@@ -125,7 +125,9 @@ def main():
     elif a.action == "log":
         ssh(a.host, "sudo journalctl -u espbridge -n %d --no-pager -o short-iso" % a.n, check=False)
     elif a.action == "lastboot":
-        ssh(a.host, "journalctl --list-boots --no-pager | tail -n 4; echo '==== sante'; "
+        ssh(a.host, "echo '==== sante (carte SD)'; tail -n 60 /var/lib/espbridge/health.log 2>/dev/null; "
+                    "echo '==== montage /var/log'; findmnt -n /var/log || echo 'sur la carte'; "
+                    "journalctl --list-boots --no-pager | tail -n 4; echo '==== sante'; "
                     "journalctl -b -1 -u espbridge --no-pager -o short-iso | grep sante | tail -n 40; "
                     "echo '==== avertissements'; journalctl -b -1 -p warning --no-pager -o short-iso | tail -n 30; "
                     "echo '==== noyau'; journalctl -b -1 -k --no-pager -o short-iso | "

@@ -137,7 +137,7 @@ def unblock(wait_s=20):
     return False
 
 
-HEALTH_S = 600              # memoire et charge dans le journal toutes les 10 min
+HEALTH_S = 300              # memoire et charge dans le journal et health.log toutes les 5 min
 _health = {"at": -1e9}
 
 
@@ -167,8 +167,39 @@ def health():
         top = ", ".join("%s %dM" % (t.split()[1], int(t.split()[0]) // 1024) for t in top if t.strip())
     except Exception:
         top = "?"
-    log.info("sante : dispo %dM, swap %dM utilise, charge %s, pont %dM %d threads | %s",
-             m.get("MemAvailable", 0), m.get("SwapTotal", 0) - m.get("SwapFree", 0), load, rss, thr, top)
+    line = "dispo %dM, swap %dM utilise, charge %s, pont %dM %d threads | %s" % (
+        m.get("MemAvailable", 0), m.get("SwapTotal", 0) - m.get("SwapFree", 0), load, rss, thr, top)
+    log.info("sante : %s", line)
+    try:                                 # erreurs recentes du noyau (memoire, carte SD, Wi-Fi)
+        k = subprocess.run(["dmesg", "--level=err,warn", "-T"], capture_output=True, text=True,
+                           timeout=5).stdout.strip().split("\n")
+        k = [x for x in k if x and x not in _health.setdefault("seen", set())]
+        _health["seen"].update(k)
+    except Exception:
+        k = []
+    health_file(line, k[-10:])
+
+
+HEALTH_FILE = "/var/lib/espbridge/health.log"   # sur la carte SD : /var/log est en memoire (moOde)
+HEALTH_MAX = 300_000
+
+
+def health_file(line, kernel):
+    """Ajoute la ligne de sante (et les nouvelles erreurs du noyau) au fichier, ecrite
+    tout de suite sur la carte : elle reste lisible apres un blocage et un redemarrage."""
+    import os
+    try:
+        os.makedirs(os.path.dirname(HEALTH_FILE), exist_ok=True)
+        if os.path.exists(HEALTH_FILE) and os.path.getsize(HEALTH_FILE) > HEALTH_MAX:
+            os.replace(HEALTH_FILE, HEALTH_FILE + ".1")
+        with open(HEALTH_FILE, "a", encoding="utf-8") as f:
+            f.write(time.strftime("%Y-%m-%d %H:%M ") + line + "\n")
+            for x in kernel:
+                f.write("    noyau: " + x[:200] + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+    except OSError as e:
+        log.info("sante : %s : %s", HEALTH_FILE, e)
 
 
 def _watch_loop():
