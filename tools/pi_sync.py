@@ -87,11 +87,18 @@ for f in sorted(glob.glob('/var/lib/espbridge/health.log*'), reverse=True):   # 
     except OSError:
         pass
 pat = re.compile(r'^(\d{4}-\d\d-\d\d \d\d:\d\d) dispo (\d+)M, swap (\d+)M utilise, charge ([\d.]+), pont (\d+)M (\d+) threads \| (.*)$')
-rows, kern = [], []
+rows, kern, boots = [], [], []
 for l in lines:
+    if ' demarrage du Pi ' in l or ' redemarrage du pont ' in l:
+        boots.append(l)
+        continue
     m = pat.match(l)
     if m:
         t = dt.datetime.strptime(m.group(1), '%Y-%m-%d %H:%M')
+        if rows and t < rows[-1][0] - dt.timedelta(days=1):    # horloge pas encore a l'heure
+            if not boots or not boots[-1].startswith('  apres ' + str(rows[-1][0])):
+                boots.append('  apres %s : redemarrage (heure pas encore synchronisee)' % rows[-1][0])
+            continue
         rows.append((t, int(m.group(2)), int(m.group(3)), float(m.group(4)), int(m.group(5)), int(m.group(6)), m.group(7)))
     elif l.startswith('    noyau:'):
         kern.append((rows[-1][0] if rows else None, l.strip()))
@@ -102,12 +109,17 @@ print('\n== Interruptions (plus de 12 min sans mesure : blocage, coupure ou rede
 n = 0
 for a, b in zip(rows, rows[1:]):
     gap = (b[0] - a[0]).total_seconds() / 60
-    if gap > 12 or gap < 0:
+    if gap > 12:
         n += 1
         print('  %s -> %s  (%d min)' % (a[0], b[0], gap))
         print('     avant : dispo %dM, swap %dM, charge %.2f, pont %dM | %s' % (a[1], a[2], a[3], a[4], a[6][:90]))
 if not n:
     print('  aucune')
+print('\n== Demarrages notes (depuis le %s)' % rows[0][0].date())
+for b in boots[-12:]:
+    print('  ' + b)
+if not boots:
+    print('  aucun (note a partir de cette version)')
 print('\n== Par jour : memoire dispo min, swap max, charge max, pont max')
 days = {}
 for r in rows:

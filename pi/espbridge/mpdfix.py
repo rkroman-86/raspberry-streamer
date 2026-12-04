@@ -226,6 +226,19 @@ def _loop():
         time.sleep(CHECK_S)
 
 
+def boot_mark():
+    """Ligne de demarrage dans health.log : un redemarrage rapide (coupure courte) passe
+    sinon entre deux mesures sans laisser de trou visible."""
+    try:
+        with open("/proc/uptime") as f:
+            up = float(f.read().split()[0])
+        why = "demarrage du Pi" if up < 600 else "redemarrage du pont"
+        health_file("%s (Pi allume depuis %d min)" % (why, up // 60), [])
+    except OSError:
+        pass
+
+
 def start():
+    threading.Thread(target=boot_mark, daemon=True).start()
     threading.Thread(target=_loop, daemon=True).start()
     threading.Thread(target=_watch_loop, daemon=True).start()
