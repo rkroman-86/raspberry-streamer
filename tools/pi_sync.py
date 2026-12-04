@@ -78,6 +78,54 @@ def do_pull(host):
     print("pulled into pi/")
 
 
+HEALTH_REPORT = r"""
+import re, glob, datetime as dt
+lines = []
+for f in sorted(glob.glob('/var/lib/espbridge/health.log*'), reverse=True):   # .1 (ancien) puis actuel
+    try:
+        lines += open(f, encoding='utf-8', errors='replace').read().splitlines()
+    except OSError:
+        pass
+pat = re.compile(r'^(\d{4}-\d\d-\d\d \d\d:\d\d) dispo (\d+)M, swap (\d+)M utilise, charge ([\d.]+), pont (\d+)M (\d+) threads \| (.*)$')
+rows, kern = [], []
+for l in lines:
+    m = pat.match(l)
+    if m:
+        t = dt.datetime.strptime(m.group(1), '%Y-%m-%d %H:%M')
+        rows.append((t, int(m.group(2)), int(m.group(3)), float(m.group(4)), int(m.group(5)), int(m.group(6)), m.group(7)))
+    elif l.startswith('    noyau:'):
+        kern.append((rows[-1][0] if rows else None, l.strip()))
+if not rows:
+    print('health.log vide ou absent'); raise SystemExit
+print('Periode : %s -> %s, %d mesures' % (rows[0][0], rows[-1][0], len(rows)))
+print('\n== Interruptions (plus de 12 min sans mesure : blocage, coupure ou redemarrage)')
+n = 0
+for a, b in zip(rows, rows[1:]):
+    gap = (b[0] - a[0]).total_seconds() / 60
+    if gap > 12 or gap < 0:
+        n += 1
+        print('  %s -> %s  (%d min)' % (a[0], b[0], gap))
+        print('     avant : dispo %dM, swap %dM, charge %.2f, pont %dM | %s' % (a[1], a[2], a[3], a[4], a[6][:90]))
+if not n:
+    print('  aucune')
+print('\n== Par jour : memoire dispo min, swap max, charge max, pont max')
+days = {}
+for r in rows:
+    d = days.setdefault(r[0].date(), [10**9, 0, 0.0, 0])
+    d[0] = min(d[0], r[1]); d[1] = max(d[1], r[2]); d[2] = max(d[2], r[3]); d[3] = max(d[3], r[4])
+for d, v in sorted(days.items()):
+    print('  %s  dispo min %4dM  swap max %4dM  charge max %5.2f  pont max %3dM' % (d, v[0], v[1], v[2], v[3]))
+print('\n== Dernieres mesures')
+for r in rows[-4:]:
+    print('  %s dispo %dM swap %dM charge %.2f pont %dM | %s' % (r[0], r[1], r[2], r[3], r[4], r[6][:90]))
+print('\n== Erreurs du noyau (10 dernieres)')
+for t, k in kern[-10:]:
+    print('  %s %s' % (t, k[:150]))
+if not kern:
+    print('  aucune')
+"""
+
+
 def esp_says_pi_host():
     """Adresse du Pi connue de l'ESP (champ ip du STATUS, sinon URL des pochettes)."""
     esp = os.environ.get("TASMOTA_HOST", "192.168.1.75")
@@ -105,6 +153,7 @@ def main():
     sub.add_parser("status")
     lg = sub.add_parser("log")
     lg.add_argument("-n", type=int, default=80)
+    sub.add_parser("health")             # analyse de health.log : interruptions, memoire par jour
     sub.add_parser("lastboot")           # ce qui a precede le dernier redemarrage (blocage)
     sub.add_parser("guard")              # journal conserve + chien de garde (pi/setup_guard.sh)
     sh = sub.add_parser("sh")
@@ -124,6 +173,8 @@ def main():
         ssh(a.host, "systemctl status espbridge --no-pager -l", check=False)
     elif a.action == "log":
         ssh(a.host, "sudo journalctl -u espbridge -n %d --no-pager -o short-iso" % a.n, check=False)
+    elif a.action == "health":
+        ssh(a.host, "uptime; python3 - <<'EOF'\n" + HEALTH_REPORT + "\nEOF", check=False)
     elif a.action == "lastboot":
         ssh(a.host, "echo '==== sante (carte SD)'; tail -n 60 /var/lib/espbridge/health.log 2>/dev/null; "
                     "echo '==== montage /var/log'; findmnt -n /var/log || echo 'sur la carte'; "
