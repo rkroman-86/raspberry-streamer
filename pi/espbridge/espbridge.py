@@ -31,6 +31,7 @@ import hashlib
 import io
 import json
 import os
+import socket
 import urllib.parse
 import urllib.request
 import logging
@@ -49,6 +50,7 @@ import moode_radio
 import airplay
 import mediainfo_guard
 import services
+import netguard
 
 PORT = "/dev/serial0"
 BAUD = 115200
@@ -966,11 +968,27 @@ class Bridge:
             self.send("ERR UNKNOWN")
 
 
+def sd_notify(msg):
+    """Message a systemd (chien de garde du service) ; sans effet hors systemd."""
+    addr = os.environ.get("NOTIFY_SOCKET")
+    if not addr:
+        return
+    if addr.startswith("@"):
+        addr = "\0" + addr[1:]
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sk:
+            sk.connect(addr)
+            sk.sendall(msg.encode())
+    except OSError:
+        pass
+
+
 def main():
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     mpdfix.start()                   # reglages MPD que moOde efface (decodeur mpg123)
     airplay.start(active_renderer)   # AirPlay 1 + volume AirPlay (metadonnees UDP, DACP)
     mediainfo_guard.ensure()         # moOde : pas de 2e connexion vers le serveur DLNA en lecture
+    netguard.start()                 # Wi-Fi : pas d'economie d'energie, relance si reseau perdu
     try:
         dlna.start()                 # serveurs DLNA du reseau : API HTTP pour la page /ui
     except OSError as e:
@@ -986,7 +1004,11 @@ def main():
     next_wifi = next_status = 0.0
     buf = b""
 
+    next_wd = 0.0
     while True:
+        if time.monotonic() >= next_wd:                 # chien de garde systemd (WatchdogSec)
+            sd_notify("WATCHDOG=1")
+            next_wd = time.monotonic() + 15
         data = ser.read(256)
         if data:
             buf += data

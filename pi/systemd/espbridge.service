@@ -6,6 +6,9 @@ After=mpd.service
 ExecStart=/usr/bin/python3 /opt/espbridge/espbridge.py
 Restart=always
 RestartSec=2
+# boucle principale figee plus de 3 min : systemd relance le pont
+WatchdogSec=180
+NotifyAccess=main
 User=root
 
 [Install]
