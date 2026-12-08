@@ -89,6 +89,9 @@ for f in sorted(glob.glob('/var/lib/espbridge/health.log*'), reverse=True):   # 
 pat = re.compile(r'^(\d{4}-\d\d-\d\d \d\d:\d\d) dispo (\d+)M, swap (\d+)M utilise, charge ([\d.]+), pont (\d+)M (\d+) threads \| (.*)$')
 rows, kern, boots = [], [], []
 for l in lines:
+    if ' netguard : ' in l:
+        boots.append(l)
+        continue
     if ' demarrage du Pi ' in l or ' redemarrage du pont ' in l:
         boots.append(l)
         continue
@@ -115,8 +118,8 @@ for a, b in zip(rows, rows[1:]):
         print('     avant : dispo %dM, swap %dM, charge %.2f, pont %dM | %s' % (a[1], a[2], a[3], a[4], a[6][:90]))
 if not n:
     print('  aucune')
-print('\n== Demarrages notes (depuis le %s)' % rows[0][0].date())
-for b in boots[-12:]:
+print('\n== Demarrages et actions reseau (netguard) notes')
+for b in boots[-25:]:
     print('  ' + b)
 if not boots:
     print('  aucun (note a partir de cette version)')
