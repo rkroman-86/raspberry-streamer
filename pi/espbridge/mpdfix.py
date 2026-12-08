@@ -233,7 +233,16 @@ def boot_mark():
         with open("/proc/uptime") as f:
             up = float(f.read().split()[0])
         why = "demarrage du Pi" if up < 600 else "redemarrage du pont"
-        health_file("%s (Pi allume depuis %d min)" % (why, up // 60), [])
+        rsts = ""
+        if up < 600:                     # raison du demarrage : 1000 = mise sous tension
+            try:
+                rsts = subprocess.run(["vcgencmd", "get_rsts"], capture_output=True, text=True,
+                                      timeout=5).stdout.strip()
+            except Exception:
+                rsts = "?"
+            rsts = ", " + rsts + (" (mise sous tension)" if rsts.endswith("=1000") else
+                                  " (chien de garde ou panique du noyau)")
+        health_file("%s (Pi allume depuis %d min%s)" % (why, up // 60, rsts), [])
     except OSError:
         pass
 
