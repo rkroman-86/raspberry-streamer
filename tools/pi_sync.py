@@ -130,6 +130,14 @@ for r in rows:
     d[0] = min(d[0], r[1]); d[1] = max(d[1], r[2]); d[2] = max(d[2], r[3]); d[3] = max(d[3], r[4])
 for d, v in sorted(days.items()):
     print('  %s  dispo min %4dM  swap max %4dM  charge max %5.2f  pont max %3dM' % (d, v[0], v[1], v[2], v[3]))
+alim = [l for l in lines if 'ALIM :' in l]
+print('\n== Alimentation (sous-tension relevee)')
+if alim:
+    print('  %d mesures avec sous-tension, premiere : %s' % (len(alim), alim[0][:16]))
+    for l in alim[-5:]:
+        print('  ' + l[:16] + ' ' + l[l.index('ALIM :'):])
+else:
+    print('  aucune')
 print('\n== Dernieres mesures')
 for r in rows[-4:]:
     print('  %s dispo %dM swap %dM charge %.2f pont %dM | %s' % (r[0], r[1], r[2], r[3], r[4], r[6][:90]))

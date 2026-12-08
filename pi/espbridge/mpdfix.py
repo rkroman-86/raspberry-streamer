@@ -169,6 +169,15 @@ def health():
         top = "?"
     line = "dispo %dM, swap %dM utilise, charge %s, pont %dM %d threads | %s" % (
         m.get("MemAvailable", 0), m.get("SwapTotal", 0) - m.get("SwapFree", 0), load, rss, thr, top)
+    try:                                 # alimentation : sous-tension en ce moment / depuis le demarrage
+        thr_v = int(subprocess.run(["vcgencmd", "get_throttled"], capture_output=True, text=True,
+                                   timeout=5).stdout.strip().split("=")[1], 16)
+        if thr_v & 0x1:
+            line += " | ALIM : sous-tension EN COURS"
+        elif thr_v & 0x10000:
+            line += " | ALIM : sous-tension depuis le demarrage"
+    except Exception:
+        pass
     log.info("sante : %s", line)
     try:                                 # erreurs recentes du noyau (memoire, carte SD, Wi-Fi)
         k = subprocess.run(["dmesg", "--level=err,warn", "-T"], capture_output=True, text=True,
