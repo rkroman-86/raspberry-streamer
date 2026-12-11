@@ -1,4 +1,4 @@
-var ser = serial(20, 19, 115200, serial.SERIAL_8N1)
+var ser = serial(19, 20, 115200, serial.SERIAL_8N1)   # RX = GPIO19, TX = GPIO20 (cablage plus simple)
 
 def pi(cmd)
   ser.write(bytes().fromstring(cmd + "\n"))

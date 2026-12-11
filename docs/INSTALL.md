@@ -41,13 +41,24 @@ soldered, otherwise solder the headers first.
 
 | Raspberry Pi (header pin) | ESP32-S3 Waveshare | Function |
 |---|---|---|
-| GPIO14 / TXD (pin 8) | GPIO20 (RX) | Pi → ESP |
-| GPIO15 / RXD (pin 10) | GPIO19 (TX) | ESP → Pi |
+| GPIO14 / TXD (pin 8) | GPIO19 (RX) | Pi → ESP |
+| GPIO15 / RXD (pin 10) | GPIO20 (TX) | ESP → Pi |
 | GND (pin 6) | GND | common ground |
 | 5V (pin 2) | 5V | power: in the current build, the whole streamer is powered from the screen's USB-C |
 
 Both sides use 3.3 V logic: connect them directly, no level shifter needed. The ESP pins are set
-in [`esp/pizero_uart.be`](../esp/pizero_uart.be) (`serial(20, 19, 115200)`). Change them there if you wire differently.
+in [`esp/pizero_uart.be`](../esp/pizero_uart.be) (`serial(19, 20, 115200)`: RX first, then TX). Change them there if you wire differently.
+Leave GPIO19 and GPIO20 on **None** in the Tasmota template: Berry opens them itself, and a `Serial Tx/Rx`
+assignment in the template would conflict.
+
+### ESP32-S3 Waveshare (ESP32-S3-Touch-LCD-2) pins
+
+| Function | GPIO | Set in |
+|---|---|---|
+| Display ST7789 (SPI bus 1, 80 MHz): SCLK / MOSI / CS / DC | 39 / 38 / 45 / 42 | `display.ini` (`:H` line) |
+| Display backlight | 1 | `display.ini` |
+| Touch CST816 (I2C bus 1, address 0x15): SCL / SDA | 47 / 48 | template (I2C SCL / SDA) + `display.ini` (`:UTI` line) |
+| Serial link to the Pi: RX / TX | 19 / 20 | `esp/pizero_uart.be` (template: None) |
 
 > Power: the current build is line-out only and runs from 5 V USB-C. With the planned power amplifier
 > (TPA3116D2), the supply becomes 15 V or more for the amp, with a 5 V buck converter for the Pi and the screen.
@@ -125,9 +136,15 @@ Logs: `sudo journalctl -u espbridge -f`.
 
 1. Flash Tasmota with the **[Tasmota Web Installer](https://tasmota.github.io/install/)** (Chrome or Edge, USB cable),
    choosing the **LVGL build for ESP32-S3** (`tasmota32s3-lvgl`). It includes Berry, LVGL and HASPmota.
-2. Connect to the `tasmota-xxxx` Wi-Fi access point, enter **the same Wi-Fi network as the Pi**,
+2. Apply the board **template** (Tasmota console, then the ESP restarts):
+   ```
+   Backlog Template {"NAME":"WS-S3-LCD2","ARCH":"ESP32S3","GPIO":[1,992,1,0,0,1,1,1,1,0,1,1,0,1,0,1,1,1,1,0,0,1,6210,0,1,1,1,704,736,1,1,800,1,1,768,1,608,640],"FLAG":0,"BASE":1}; Module 0
+   ```
+   It sets the I2C bus of the touch controller (GPIO47/48) and **Option A3**, needed by the touch driver.
+   GPIO19/20 stay free for the serial link (see the pin table in section 2).
+3. Connect to the `tasmota-xxxx` Wi-Fi access point, enter **the same Wi-Fi network as the Pi**,
    and note the IP address the ESP gets. A fixed IP or DHCP reservation in your router is recommended.
-3. Upload the files of the `esp/` folder to the ESP filesystem, **keeping the folder structure**
+4. Upload the files of the `esp/` folder to the ESP filesystem, **keeping the folder structure**
    (`/A/*.png`, `/ui/*`, the `.be` files, `pages.jsonl` and `display.ini` at the root).
    - Easy way, from any computer with Python 3 (standard library only):
      ```sh
@@ -135,7 +152,7 @@ Logs: `sudo journalctl -u espbridge -f`.
      python tools/tasmota_sync.py --host <esp-ip> cmd "Restart 1"
      ```
    - Or by hand: Tasmota web UI → *Tools → Manage File System*.
-4. After the restart, the screen shows the player. `display.ini` sets up the ST7789 display and the CST816 touch controller,
+5. After the restart, the screen shows the player. `display.ini` sets up the ST7789 display and the CST816 touch controller,
    and `autoexec.be` starts the program.
 
 ## 7. First start
