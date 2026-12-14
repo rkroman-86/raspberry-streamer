@@ -11,6 +11,7 @@ Usage (from the repo root):
   python tools/pi_sync.py status        # systemctl status espbridge
   python tools/pi_sync.py log [-n 80]   # last lines of the espbridge journal
   python tools/pi_sync.py sh "cmd"      # run a shell command on the Pi
+  python tools/pi_sync.py image [-o G:\\TasmoOde.img.gz]   # full SD card image, Pi keeps running
 
 Pi address: --host, or env PI_HOST; otherwise asked to the ESP screen (env TASMOTA_HOST,
 default 192.168.1.75), which gets it from the Pi; last resort 192.168.1.35.
@@ -22,8 +23,11 @@ import json
 import os
 import re
 import urllib.request
+import shutil
 import subprocess
 import sys
+import time
+import zlib
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC_DIR = os.path.join(REPO, "pi", "espbridge")
@@ -152,6 +156,89 @@ if not kern:
 
 PI_USER = os.environ.get("PI_USER", "moode")
 
+# Image complete de la carte SD, Pi en marche : debut du disque (table des partitions +
+# partition boot) copie tel quel, puis la partition systeme par e2image (seuls les blocs
+# utilises sont lus, le reste sort en zeros -> se compresse presque a rien).
+IMAGE_INFO = ("R=$(findmnt -no SOURCE /); P=$(basename $R); D=/dev/$(lsblk -no pkname $R); "
+              "echo $D $R $(cat /sys/class/block/$P/start) $(cat /sys/class/block/$P/size) "
+              "$(blockdev --getsize64 $D) $(df -m --output=used / | tail -n 1); command -v e2image")
+IMAGE_SCRIPT = r"""
+D=$1; R=$2; START=$3; TOTAL=$4
+PAD='import sys
+n=int(sys.argv[1]); i=sys.stdin.buffer; o=sys.stdout.buffer; t=0
+while True:
+    b=i.read(1<<20)
+    if not b: break
+    t+=len(b)
+    if t>n: sys.exit("image trop longue")
+    o.write(b)
+z=bytes(1<<20)
+while t<n:
+    k=min(len(z),n-t); o.write(z[:k]); t+=k'
+trap 'systemctl start espbridge' EXIT
+systemctl stop espbridge
+mpc -q stop 2>/dev/null
+sync; echo 3 > /proc/sys/vm/drop_caches
+{ head -c $((START*512)) $D; e2image -raf $R -; } | python3 -c "$PAD" $TOTAL | gzip -1
+st=("${PIPESTATUS[@]}")
+[ "${st[*]}" = "0 0 0" ] || { echo "ERR etapes: ${st[*]}" >&2; exit 1; }
+"""
+
+
+def do_image(host, out):
+    r = subprocess.run(["ssh"] + SSH_OPTS + [host, IMAGE_INFO], capture_output=True, text=True)
+    f = r.stdout.split()
+    if r.returncode != 0 or len(f) < 7:
+        sys.exit("Pi: infos disque illisibles (e2image absent ?)\n" + r.stdout + r.stderr)
+    disk, root, start, size, card, used_mb = f[0], f[1], int(f[2]), int(f[3]), int(f[4]), int(f[5])
+    total = (start + size) * 512
+    if not out:
+        out = os.path.join("G:\\", "TasmoOde_%s.img.gz" % time.strftime("%Y-%m-%d"))
+    if os.path.exists(out):
+        sys.exit("existe deja : " + out)
+    free = shutil.disk_usage(os.path.dirname(os.path.abspath(out))).free
+    print("Carte %s : %.1f Go, systeme %s, %d Mo utilises -> image %.1f Go (compressee ~%d Mo)"
+          % (disk, card / 1e9, root, used_mb, total / 1e9, used_mb * 0.6))
+    if free < used_mb * 1.2e6:
+        sys.exit("pas assez de place sur %s (%.1f Go libres)" % (os.path.dirname(out), free / 1e9))
+    print("Ecriture de %s ; le streamer est en pause pendant la copie." % out)
+    cmd = ["ssh"] + SSH_OPTS + ["-o", "ServerAliveInterval=30", host,
+                                "sudo bash -s -- %s %s %d %d" % (disk, root, start, total)]
+    p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    p.stdin.write(IMAGE_SCRIPT.replace("\r", "").encode())
+    p.stdin.close()
+    dec = zlib.decompressobj(31)          # controle : on decompresse au vol pour compter
+    raw = comp = 0
+    t0 = last = time.time()
+    try:
+        with open(out, "wb") as fo:
+            while True:
+                b = p.stdout.read(1 << 20)
+                if not b:
+                    break
+                fo.write(b)
+                comp += len(b)
+                raw += len(dec.decompress(b, 0)) if not dec.eof else 0
+                now = time.time()
+                if now - last >= 5:
+                    last = now
+                    print("\r  %5.1f / %.1f Go (%3d%%)  fichier %.2f Go  %.1f Mo/s  " % (
+                        raw / 1e9, total / 1e9, raw * 100 // total, comp / 1e9,
+                        comp / 1e6 / (now - t0)), end="", flush=True)
+        rc = p.wait()
+    except KeyboardInterrupt:
+        p.kill()
+        rc = -1
+    print()
+    if rc != 0 or not dec.eof or raw != total:
+        try:
+            os.remove(out)
+        except OSError:
+            pass
+        sys.exit("ECHEC (code %s, %d / %d octets) : fichier supprime" % (rc, raw, total))
+    print("OK : %s (%.2f Go, %d min). A ecrire avec Raspberry Pi Imager ou balenaEtcher "
+          "sur une carte d'au moins %.1f Go." % (out, comp / 1e9, (time.time() - t0) / 60, total / 1e9))
+
 
 def esp_says_pi_host():
     """Adresse du Pi connue de l'ESP (champ ip du STATUS, sinon URL des pochettes)."""
@@ -186,6 +273,8 @@ def main():
     sub.add_parser("adduser")            # cree l'utilisateur moode (pi/setup_user.sh)
     sub.add_parser("rmold")              # renomme l'utilisateur Imager (n 1000) en moode, redemarre
     sub.add_parser("guard")              # journal conserve + chien de garde (pi/setup_guard.sh)
+    im = sub.add_parser("image")         # image complete de la carte SD -> G:\
+    im.add_argument("-o", dest="out", help="fichier .img.gz (defaut G:\\TasmoOde_<date>.img.gz)")
     sh = sub.add_parser("sh")
     sh.add_argument("command")
     a = ap.parse_args()
@@ -231,6 +320,8 @@ def main():
         script = os.path.join(os.path.dirname(SRC_DIR), "setup_guard.sh")
         run(["scp"] + SSH_OPTS + [script, "%s:/tmp/setup_guard.sh" % a.host])
         ssh(a.host, "sed -i 's/\\r$//' /tmp/setup_guard.sh && sudo sh /tmp/setup_guard.sh", check=False)
+    elif a.action == "image":
+        do_image(a.host, a.out)
     elif a.action == "sh":
         sys.exit(ssh(a.host, a.command, check=False))
 

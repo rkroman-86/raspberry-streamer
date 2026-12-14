@@ -91,6 +91,7 @@ python tools/pi_sync.py push                 # copy pi/espbridge/*.py (+ service
 python tools/pi_sync.py log
 python tools/pi_sync.py status
 python tools/pi_sync.py --user <old-user> adduser   # once: create user moode (password moode), same groups, SSH key, sudo
+python tools/pi_sync.py image -o G:\TasmoOde.img.gz   # full SD card image while the Pi runs (flash with Raspberry Pi Imager / Etcher)
 ```
 
 The defaults of `--host` in both tools are the author's addresses: set the environment variables for yours.
