@@ -17,24 +17,25 @@ sleep 5
 pkill -u "$OLD" ; pkill -u "$NEW" ; sleep 2
 pkill -9 -u "$OLD" ; pkill -9 -u "$NEW" ; sleep 1
 
-TMP=""
+# 1. supprimer d'abord le moode provisoire (n 1001) et son dossier : sinon /home/moode est
+#    occupe et le renommage ne peut pas deplacer le dossier de l'utilisateur 1000
 if id -u "$NEW" >/dev/null 2>&1 && [ "$(id -u $NEW)" != "1000" ]; then
-  TMP=moode_tmp
-  usermod -l "$TMP" "$NEW" && groupmod -n "$TMP" "$NEW" 2>/dev/null
-  echo "provisoire $NEW renomme $TMP"
+  userdel -r "$NEW" && echo "provisoire $NEW supprime"
 fi
+if [ -e /home/$NEW ]; then echo "/home/$NEW existe encore : arret, $OLD intact"; exit 1; fi
 
-if usermod -l "$NEW" -d /home/$NEW -m "$OLD" && groupmod -n "$NEW" "$OLD"; then
+# 2. renommer l'utilisateur 1000 (en cas d'echec, $OLD reste utilisable avec sa cle SSH)
+if usermod -l "$NEW" -d /home/$NEW -m "$OLD"; then
+  groupmod -n "$NEW" "$OLD" 2>/dev/null
   echo "$NEW:moode" | chpasswd
   for f in /etc/sudoers.d/*; do sed -i "s/^$OLD /$NEW /" "$f"; done
+  chmod 440 /etc/sudoers.d/* 2>/dev/null
   visudo -c >/dev/null && echo "sudoers OK"
-  [ -n "$TMP" ] && userdel -r "$TMP" && echo "$TMP supprime"
   echo "OK : $(id $NEW)"
   sync
   sleep 2
   systemctl reboot
 else
-  echo "ECHEC du renommage, retour en arriere"
-  [ -n "$TMP" ] && usermod -l "$NEW" "$TMP" && groupmod -n "$NEW" "$TMP" 2>/dev/null
+  echo "ECHEC du renommage : $OLD reste en place"
   exit 1
 fi
