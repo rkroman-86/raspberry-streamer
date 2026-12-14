@@ -5,6 +5,7 @@
 {"id": 4, "obj": "img", "x": 160, "y": 0, "src": "A/src_webradio.png"}
 {"id": 5, "obj": "slider", "x": 14, "y": 298, "w": 214, "h": 12, "min": 0, "max": 100, "val": 0, "bg_color": "#333333", "bg_opa": 255, "bg_color10": "#00C853", "bg_grad_color10": "#FF1744", "bg_grad_dir10": 2, "bg_color20": "#FFFFFF"}
 {"id": 7, "obj": "img", "x": -10, "y": 70, "w": 200, "h": 200, "scale": 230, "src": "A/nowifi.png", "hidden": true}
+{"id": 8, "obj": "label", "x": 0, "y": 120, "w": 240, "h": 64, "radius": 10, "bg_color": "#B00020", "bg_opa": 235, "text_color": "#FFFFFF", "align": "center", "pad_top": 10, "text": "Streamer not responding\nRestarting it may help", "hidden": true}
 {"id": 19, "obj": "obj", "x": 0, "y": 0, "w": 240, "h": 320, "radius": 0, "pad_all": 0, "border_width": 0, "bg_color": "#000000", "bg_opa": 255, "hidden": true}
 {"id": 20, "obj": "obj", "parentid": 19, "x": 0, "y": 62, "w": 240, "h": 196, "radius": 10, "pad_all": 0, "border_width": 0, "bg_color": "#262626"}
 //{"id": 21, "obj": "label", "parentid": 20, "x": 10, "y": 8, "w": 150, "h": 24, "text": "Sources", "text_color": "#FFFFFF"}

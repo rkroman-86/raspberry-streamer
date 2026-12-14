@@ -305,7 +305,7 @@ class RadioUI
     var st = (wu != nil) ? wu.status : nil
     return json.dump({"st": st, "src": global.cur_source, "ps": global.play_state,
                       "cur": self.cur, "rev": self.rev, "last": global.last_radio,
-                      "age": tasmota.millis() - self.st_ms})
+                      "age": tasmota.millis() - self.st_ms, "pi_lost": global.pi_lost})
   end
 
   # ---------- integration Tasmota ----------

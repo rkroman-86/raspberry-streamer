@@ -21,7 +21,19 @@ var rxbuf = ""
 var on_status = nil      # défini par main_prog.be (chaque STATUS)
 var on_pi_line = nil     # défini par main_prog.be (chaque ligne, synchro Wi-Fi)
 
+# Liaison avec le Pi : instant de la derniere vraie reponse. Un Pi fige renvoie en echo ce que
+# l'ESP lui envoie (PING, PLAY...) : seules les lignes propres au Pi comptent.
+var pi_alive_ms = 0
+var PI_LINES = ["PONG", "STATUS ", "BOOT", "READY", "OK", "ERR", "WIFI_", "NET_", "BT_"]
+def pi_is_reply(line)
+  for p : PI_LINES
+    if string.find(line, p) == 0  return true  end
+  end
+  return false
+end
+
 def pi_line(line)
+  if pi_is_reply(line)  pi_alive_ms = tasmota.millis()  end
   if line == "READY"
     pi_sync()
   end

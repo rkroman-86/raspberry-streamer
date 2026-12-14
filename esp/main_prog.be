@@ -515,6 +515,27 @@ end
 # (p0b7, page 0) a la place de la pochette, sauf en Bluetooth qui n'a pas besoin du reseau
 var pi_wifi = true          # inconnus au demarrage : consideres en ligne
 var pi_net  = true
+# Liaison ESP <-> Pi : le Pi n'envoie son etat que s'il change ; sans nouvelle depuis
+# PI_QUIET_MS l'ESP lui envoie PING (reponse PONG). Sans vraie reponse depuis PI_LOST_MS :
+# bandeau "Streamer not responding" (ecran) et pi_lost pour la page /ui.
+var PI_QUIET_MS = 10000
+var PI_LOST_MS  = 40000
+var pi_lost = false
+def pi_link_check()
+  var now = tasmota.millis()
+  var age = now - global.pi_alive_ms
+  if age > PI_QUIET_MS  pi("PING")  end
+  var lost = age > PI_LOST_MS && now > 60000         # laisser le Pi demarrer avec l'ESP
+  if lost != pi_lost
+    pi_lost = lost
+    print(lost ? "liaison Pi perdue" : "liaison Pi retablie")
+    var o = global.p0b8
+    if o != nil  o.hidden = !lost  end
+  end
+  tasmota.set_timer(5000, pi_link_check, "pi_link")
+end
+tasmota.set_timer(5000, pi_link_check, "pi_link")
+
 def nowifi_show()
   var o = global.p0b7
   if o != nil  o.hidden = (pi_wifi && pi_net) || cur_source == "bluetooth"  end

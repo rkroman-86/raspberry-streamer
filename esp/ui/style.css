@@ -266,3 +266,8 @@ svg.i { width: 24px; height: 24px; fill: currentColor; display: block; flex: non
   font-variant-numeric: tabular-nums; margin-top: 2px; }
 .seek input { flex: 1; min-width: 0; accent-color: var(--primary); height: 20px; margin: 0; }
 #mode-home { color: var(--primary); }
+
+/* liaison ESP <-> Pi perdue (Pi fige ou eteint) */
+.pi-lost { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 50;
+  background: #B00020; color: #fff; padding: 8px 16px; border-radius: 20px;
+  font-weight: 500; box-shadow: 0 2px 8px rgba(0,0,0,.3); }

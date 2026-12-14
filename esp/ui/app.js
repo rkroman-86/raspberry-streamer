@@ -592,6 +592,7 @@ async function poll() {
     S.ps = d.ps || (S.st && S.st.state) || 'stop';
     S.cur = d.cur || null;
     S.last = d.last || null;
+    $('#pi-lost').classList.toggle('hidden', !d.pi_lost);   // ESP sans reponse du Pi
     if (S.st && !S.seekDrag && Date.now() - S.seekLocalTs > 2500) {
       S.pos = { el: +S.st.elapsed || 0, at: Date.now() - (+d.age || 0), dur: +S.st.duration || 0, playing: S.st.state === 'play' };
     }
@@ -601,6 +602,7 @@ async function poll() {
     renderAll();
   } catch (e) {
     console.warn('state', e);
+    $('#pi-lost').classList.add('hidden');                 // ESP injoignable : autre probleme
   } finally {
     pollBusy = false;
     pollTimer = setTimeout(poll, document.hidden ? 6000 : 1500);
