@@ -13,7 +13,8 @@ Usage (from the repo root):
   python tools/pi_sync.py sh "cmd"      # run a shell command on the Pi
 
 Pi address: --host, or env PI_HOST; otherwise asked to the ESP screen (env TASMOTA_HOST,
-default 192.168.1.75), which gets it from the Pi; last resort rk@192.168.1.35.
+default 192.168.1.75), which gets it from the Pi; last resort 192.168.1.35.
+User: --user, or env PI_USER, default moode (old installs: --user rk).
 """
 import argparse
 import glob
@@ -149,6 +150,9 @@ if not kern:
 """
 
 
+PI_USER = os.environ.get("PI_USER", "moode")
+
+
 def esp_says_pi_host():
     """Adresse du Pi connue de l'ESP (champ ip du STATUS, sinon URL des pochettes)."""
     esp = os.environ.get("TASMOTA_HOST", "192.168.1.75")
@@ -158,17 +162,18 @@ def esp_says_pi_host():
     except Exception:
         return None
     if st.get("ip"):
-        return "rk@" + st["ip"]
+        return st["ip"]
     for u in (st.get("thumb"), st.get("cover")):
         m = re.match(r"^https?://([^/:]+)", u or "")
         if m:
-            return "rk@" + m.group(1)
+            return m.group(1)
     return None
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--host", default=os.environ.get("PI_HOST"))
+    ap.add_argument("--user", default=PI_USER, help="Pi user (default moode)")
     sub = ap.add_subparsers(dest="action", required=True)
     sub.add_parser("push")
     sub.add_parser("pull")
@@ -178,13 +183,17 @@ def main():
     lg.add_argument("-n", type=int, default=80)
     sub.add_parser("health")             # analyse de health.log : interruptions, memoire par jour
     sub.add_parser("lastboot")           # ce qui a precede le dernier redemarrage (blocage)
+    sub.add_parser("adduser")            # cree l'utilisateur moode (pi/setup_user.sh)
     sub.add_parser("guard")              # journal conserve + chien de garde (pi/setup_guard.sh)
     sh = sub.add_parser("sh")
     sh.add_argument("command")
     a = ap.parse_args()
     if not a.host:
-        a.host = esp_says_pi_host() or "rk@192.168.1.35"
-        print("Pi: %s (from the ESP)" % a.host if a.host != "rk@192.168.1.35" else "Pi: rk@192.168.1.35 (default)")
+        ip = esp_says_pi_host()
+        a.host = "%s@%s" % (a.user, ip or "192.168.1.35")
+        print("Pi: %s (%s)" % (a.host, "from the ESP" if ip else "default"))
+    elif "@" not in a.host:
+        a.host = "%s@%s" % (a.user, a.host)
 
     if a.action == "push":
         do_push(a.host)
@@ -207,6 +216,10 @@ def main():
                     "echo '==== noyau'; journalctl -b -1 -k --no-pager -o short-iso | "
                     "grep -i -E 'oom|killed|voltage|mmc|brcmf|hung|blocked' | tail -n 20; "
                     "echo '==== fin du journal'; journalctl -b -1 --no-pager -o short-iso | tail -n 25", check=False)
+    elif a.action == "adduser":
+        script = os.path.join(os.path.dirname(SRC_DIR), "setup_user.sh")
+        run(["scp"] + SSH_OPTS + [script, "%s:/tmp/setup_user.sh" % a.host])
+        ssh(a.host, "sed -i 's/\\r$//' /tmp/setup_user.sh && sudo sh /tmp/setup_user.sh", check=False)
     elif a.action == "guard":
         script = os.path.join(os.path.dirname(SRC_DIR), "setup_guard.sh")
         run(["scp"] + SSH_OPTS + [script, "%s:/tmp/setup_guard.sh" % a.host])

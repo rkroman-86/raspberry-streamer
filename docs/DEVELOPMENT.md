@@ -81,7 +81,7 @@ python tools/tasmota_sync.py log -f
 python tools/tasmota_sync.py pull            # device -> esp/ (first import)
 ```
 
-Pi side (`PI_HOST=user@host`; needs an SSH key on the Pi and passwordless sudo for that user,
+Pi side (user `moode` by default: `--user`/`PI_USER` to change it; the Pi address is asked to the ESP, or `PI_HOST`; needs an SSH key on the Pi and passwordless sudo for that user,
 which is the default for the user created by Raspberry Pi Imager):
 
 ```sh
@@ -90,6 +90,7 @@ ssh-copy-id <user>@moode.local               # or append the .pub key to ~/.ssh/
 python tools/pi_sync.py push                 # copy pi/espbridge/*.py (+ service), restart espbridge
 python tools/pi_sync.py log
 python tools/pi_sync.py status
+python tools/pi_sync.py --user <old-user> adduser   # once: create user moode (password moode), same groups, SSH key, sudo
 ```
 
 The defaults of `--host` in both tools are the author's addresses: set the environment variables for yours.
