@@ -159,9 +159,9 @@ PI_USER = os.environ.get("PI_USER", "moode")
 # Image complete de la carte SD, Pi en marche : debut du disque (table des partitions +
 # partition boot) copie tel quel, puis la partition systeme par e2image (seuls les blocs
 # utilises sont lus, le reste sort en zeros -> se compresse presque a rien).
-IMAGE_INFO = ("R=$(findmnt -no SOURCE /); P=$(basename $R); D=/dev/$(lsblk -no pkname $R); "
+IMAGE_INFO = ("PATH=$PATH:/usr/sbin:/sbin; R=$(findmnt -no SOURCE /); P=$(basename $R); D=/dev/$(lsblk -no pkname $R); "
               "echo $D $R $(cat /sys/class/block/$P/start) $(cat /sys/class/block/$P/size) "
-              "$(blockdev --getsize64 $D) $(df -m --output=used / | tail -n 1); command -v e2image")
+              "$(( $(cat /sys/block/$(basename $D)/size) * 512 )) $(df -m --output=used / | tail -n 1); command -v e2image")
 IMAGE_SCRIPT = r"""
 D=$1; R=$2; START=$3; TOTAL=$4
 PAD='import sys
