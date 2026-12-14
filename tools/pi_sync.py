@@ -184,6 +184,7 @@ def main():
     sub.add_parser("health")             # analyse de health.log : interruptions, memoire par jour
     sub.add_parser("lastboot")           # ce qui a precede le dernier redemarrage (blocage)
     sub.add_parser("adduser")            # cree l'utilisateur moode (pi/setup_user.sh)
+    sub.add_parser("rmold")              # renomme l'utilisateur Imager (n 1000) en moode, redemarre
     sub.add_parser("guard")              # journal conserve + chien de garde (pi/setup_guard.sh)
     sh = sub.add_parser("sh")
     sh.add_argument("command")
@@ -220,6 +221,12 @@ def main():
         script = os.path.join(os.path.dirname(SRC_DIR), "setup_user.sh")
         run(["scp"] + SSH_OPTS + [script, "%s:/tmp/setup_user.sh" % a.host])
         ssh(a.host, "sed -i 's/\\r$//' /tmp/setup_user.sh && sudo sh /tmp/setup_user.sh", check=False)
+    elif a.action == "rmold":
+        script = os.path.join(os.path.dirname(SRC_DIR), "swap_user.sh")
+        run(["scp"] + SSH_OPTS + [script, "%s:/tmp/swap_user.sh" % a.host])
+        ssh(a.host, "sed -i 's/\\r$//' /tmp/swap_user.sh && sudo mkdir -p /var/lib/espbridge && "
+                    "sudo systemd-run --unit=swap-user --collect /bin/sh /tmp/swap_user.sh && "
+                    "echo 'Renommage lance : le Pi va redemarrer dans quelques secondes.'", check=False)
     elif a.action == "guard":
         script = os.path.join(os.path.dirname(SRC_DIR), "setup_guard.sh")
         run(["scp"] + SSH_OPTS + [script, "%s:/tmp/setup_guard.sh" % a.host])
