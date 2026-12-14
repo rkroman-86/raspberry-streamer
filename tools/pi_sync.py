@@ -303,6 +303,23 @@ def do_image(host, out):
           % (out, comp / 1e9, (time.time() - t0) / 60, total / 1e9))
 
 
+def esp_says_pi_host():
+    """Adresse du Pi connue de l'ESP (champ ip du STATUS, sinon URL des pochettes)."""
+    esp = os.environ.get("TASMOTA_HOST", "192.168.1.75")
+    try:
+        with urllib.request.urlopen("http://%s/ui/api?a=state" % esp, timeout=4) as r:
+            st = (json.load(r) or {}).get("st") or {}
+    except Exception:
+        return None
+    if st.get("ip"):
+        return st["ip"]
+    for u in (st.get("thumb"), st.get("cover")):
+        m = re.match(r"^https?://([^/:]+)", u or "")
+        if m:
+            return m.group(1)
+    return None
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--host", default=os.environ.get("PI_HOST"))
