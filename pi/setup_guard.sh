@@ -7,6 +7,9 @@
 #  - noyau : programme bloque plus de 2 min sur un pilote (carte SD, Wi-Fi), blocage du
 #    processeur ou erreur grave -> panique puis redemarrage 10 s plus tard. C'est le cas
 #    vu sur ce Pi : noyau vivant (echo sur le port serie), tout le reste fige.
+#  - ramoops : les derniers messages du noyau sont gardes dans une zone de memoire qui
+#    survit a un redemarrage par le chien de garde ; au demarrage suivant systemd-pstore
+#    les copie dans /var/lib/systemd/pstore (carte SD). Actif apres le prochain redemarrage.
 set -e
 mkdir -p /var/log/journal /etc/systemd/journald.conf.d /etc/systemd/system.conf.d
 printf '[Journal]\nStorage=persistent\nSystemMaxUse=50M\n' > /etc/systemd/journald.conf.d/espbridge.conf
@@ -27,3 +30,15 @@ systemctl daemon-reexec
 echo "journal: $(journalctl --header 2>/dev/null | grep -m1 'File path' || echo ok)"
 echo "watchdog: $(systemctl show -p RuntimeWatchdogUSec) $(systemctl show -p DefaultTimeoutStopUSec)"
 ls /dev/watchdog* 2>/dev/null || echo "pas de /dev/watchdog"
+CFG=/boot/firmware/config.txt; [ -f $CFG ] || CFG=/boot/config.txt
+if grep -q '^dtoverlay=ramoops' $CFG; then
+    echo "ramoops: deja dans $CFG"
+else
+    printf '\n[all]\n# espbridge : messages du noyau gardes apres un plantage (pi/setup_guard.sh)\ndtoverlay=ramoops\n' >> $CFG
+    echo "ramoops: ajoute a $CFG (actif apres redemarrage)"
+fi
+echo ramoops > /etc/modules-load.d/espbridge-ramoops.conf
+mkdir -p /etc/systemd/pstore.conf.d
+printf '[PStore]\nStorage=external\nUnlink=yes\n' > /etc/systemd/pstore.conf.d/espbridge.conf
+systemctl enable systemd-pstore.service 2>/dev/null || true
+echo "pstore: $(ls /sys/fs/pstore 2>/dev/null | wc -l) fichier(s) en attente, archives : $(ls /var/lib/systemd/pstore 2>/dev/null | wc -l)"

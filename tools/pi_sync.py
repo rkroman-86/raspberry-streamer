@@ -368,7 +368,10 @@ def main():
                     "echo '==== avertissements'; journalctl -b -1 -p warning --no-pager -o short-iso | tail -n 30; "
                     "echo '==== noyau'; journalctl -b -1 -k --no-pager -o short-iso | "
                     "grep -i -E 'oom|killed|voltage|mmc|brcmf|hung|blocked' | tail -n 20; "
-                    "echo '==== fin du journal'; journalctl -b -1 --no-pager -o short-iso | tail -n 25", check=False)
+                    "echo '==== fin du journal'; journalctl -b -1 --no-pager -o short-iso | tail -n 25; "
+                    "echo '==== plantages gardes (ramoops)'; sudo ls -lR /sys/fs/pstore /var/lib/systemd/pstore 2>/dev/null; "
+                    "for f in $(sudo find /sys/fs/pstore /var/lib/systemd/pstore -type f 2>/dev/null | tail -n 4); do "
+                    "echo \"-- $f\"; sudo tail -n 60 $f; done", check=False)
     elif a.action == "adduser":
         script = os.path.join(os.path.dirname(SRC_DIR), "setup_user.sh")
         run(["scp"] + SSH_OPTS + [script, "%s:/tmp/setup_user.sh" % a.host])

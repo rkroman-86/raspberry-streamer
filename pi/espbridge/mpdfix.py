@@ -178,6 +178,10 @@ def health():
             line += " | ALIM : sous-tension depuis le demarrage"
     except Exception:
         pass
+    try:
+        line += " | " + _vc("measure_temp")
+    except Exception:
+        pass
     log.info("sante : %s", line)
     try:                                 # erreurs recentes du noyau (memoire, carte SD, Wi-Fi)
         k = subprocess.run(["dmesg", "--level=err,warn", "-T"], capture_output=True, text=True,
@@ -249,14 +253,48 @@ def boot_mark():
                                       timeout=5).stdout.strip()
             except Exception:
                 rsts = "?"
-            rsts = ", " + rsts + (" (mise sous tension)" if rsts.endswith("=1000") else
+            try:
+                v = int(rsts.split("=")[1], 16)
+            except Exception:
+                v = 0
+            rsts = ", " + rsts + (" (mise sous tension)" if v & 0x1000 else
                                   " (chien de garde ou panique du noyau)")
         health_file("%s (Pi allume depuis %d min%s)" % (why, up // 60, rsts), [])
     except OSError:
         pass
 
 
+THROTTLE_S = 10                # alimentation et temperature relevees toutes les 10 s
+
+
+def _vc(*args):
+    return subprocess.run(["vcgencmd"] + list(args), capture_output=True, text=True,
+                          timeout=5).stdout.strip()
+
+
+def _throttle_loop():
+    """Ecrit dans health.log chaque changement de get_throttled (sous-tension, frequence
+    limitee, temperature) : une chute de tension juste avant un blocage reste visible."""
+    last = None
+    while True:
+        try:
+            v = int(_vc("get_throttled").split("=")[1], 16)
+            if v != last and (v or last):
+                bits = [n for b, n in ((0x1, "sous-tension EN COURS"), (0x2, "frequence limitee"),
+                                       (0x4, "bridage"), (0x8, "temperature limite"),
+                                       (0x10000, "sous-tension depuis le demarrage"),
+                                       (0x40000, "bridage depuis le demarrage"),
+                                       (0x80000, "temperature limite depuis le demarrage")) if v & b]
+                health_file("ALIM : get_throttled=0x%x %s, %s" % (v, ", ".join(bits) or "ok",
+                                                                    _vc("measure_temp")), [])
+            last = v
+        except Exception:
+            pass
+        time.sleep(THROTTLE_S)
+
+
 def start():
     threading.Thread(target=boot_mark, daemon=True).start()
+    threading.Thread(target=_throttle_loop, daemon=True).start()
     threading.Thread(target=_loop, daemon=True).start()
     threading.Thread(target=_watch_loop, daemon=True).start()
