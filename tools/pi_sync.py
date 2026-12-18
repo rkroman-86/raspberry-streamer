@@ -341,10 +341,24 @@ def main():
     sh = sub.add_parser("sh")
     sh.add_argument("command")
     a = ap.parse_args()
+    last_file = os.path.join(os.path.expanduser("~"), ".pi_sync_host")
     if not a.host:
         ip = esp_says_pi_host()
-        a.host = "%s@%s" % (a.user, ip or "192.168.1.35")
-        print("Pi: %s (%s)" % (a.host, "from the ESP" if ip else "default"))
+        src = "from the ESP"
+        if ip:
+            try:
+                with open(last_file, "w") as f:
+                    f.write(ip)
+            except OSError:
+                pass
+        else:
+            try:
+                with open(last_file) as f:
+                    ip, src = f.read().strip(), "last known, ESP has no address"
+            except OSError:
+                ip, src = "192.168.1.35", "default"
+        a.host = "%s@%s" % (a.user, ip)
+        print("Pi: %s (%s)" % (a.host, src))
     elif "@" not in a.host:
         a.host = "%s@%s" % (a.user, a.host)
 
