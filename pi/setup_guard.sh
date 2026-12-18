@@ -31,12 +31,19 @@ echo "journal: $(journalctl --header 2>/dev/null | grep -m1 'File path' || echo 
 echo "watchdog: $(systemctl show -p RuntimeWatchdogUSec) $(systemctl show -p DefaultTimeoutStopUSec)"
 ls /dev/watchdog* 2>/dev/null || echo "pas de /dev/watchdog"
 CFG=/boot/firmware/config.txt; [ -f $CFG ] || CFG=/boot/config.txt
-if grep -q '^dtoverlay=ramoops' $CFG; then
-    echo "ramoops: deja dans $CFG"
-else
-    printf '\n[all]\n# espbridge : messages du noyau gardes apres un plantage (pi/setup_guard.sh)\ndtoverlay=ramoops\n' >> $CFG
-    echo "ramoops: ajoute a $CFG (actif apres redemarrage)"
-fi
+# moOde remplace config.txt par celui d'origine si on ajoute des lignes a la fin (apres
+# "# Do not alter this section") : on insere donc nos lignes juste apres dtparam=audio.
+# Nettoie l'ancien ajout en fin de fichier (version precedente de ce script).
+sed -i '/^# espbridge : messages du noyau/d' $CFG
+for L in enable_uart=1 dtoverlay=ramoops; do
+    if grep -q "^$L" $CFG; then
+        echo "config.txt: $L deja present"
+    elif grep -q '^dtparam=audio=' $CFG; then
+        sed -i "/^dtparam=audio=/a $L" $CFG; echo "config.txt: $L ajoute (actif apres redemarrage)"
+    else
+        echo "config.txt: ligne dtparam=audio absente, $L NON ajoute"
+    fi
+done
 echo ramoops > /etc/modules-load.d/espbridge-ramoops.conf
 mkdir -p /etc/systemd/pstore.conf.d
 printf '[PStore]\nStorage=external\nUnlink=yes\n' > /etc/systemd/pstore.conf.d/espbridge.conf
